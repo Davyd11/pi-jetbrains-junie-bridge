@@ -31,45 +31,83 @@ const openaiEffort = (effort) =>
     ? { reasoningEffort: "none" }
     : { reasoningEffort: effort, reasoningSummary: "auto", include: ["reasoning.encrypted_content"] };
 
+const claudeEffort = (effort, summarized) => ({
+  thinking: summarized ? { type: "adaptive", display: "summarized" } : { type: "adaptive" },
+  effort,
+});
+
+const geminiLevel = (level) => ({
+  thinkingConfig: { includeThoughts: true, thinkingLevel: level },
+});
+
+const CLAUDE_46_MODELS = new Set(["claude-sonnet-4-6", "claude-opus-4-6"]);
+const OPENAI_ALWAYS_REASONING = new Set([
+  "openai-gpt-5-3-codex",
+  "openai-gpt-6-astra",
+  "openai-gpt-6-1-sol",
+  "openai-gpt-6-2-astra",
+  "openai-gpt-6-2-sol",
+]);
+const GROK_XHIGH_MODELS = new Set(["grok-4-6", "grok-4-7"]);
+const GEMINI_XHIGH_MODELS = new Set(["gemini-4-hydrogen", "gemini-4-neon"]);
+const GEMINI_FLASH_LITE_MODELS = new Set(["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]);
+
 /**
  * Per family: which AI SDK package OpenCode should drive, where on the proxy it
- * lands, and the reasoning variants (selectable in OpenCode as model#variant).
+ * lands, and a builder for the model's reasoning variants (model#variant).
  */
 const FAMILIES = [
   {
     prefix: "claude-",
     package: "aisdk:@ai-sdk/anthropic",
     path: "/v1", // → /v1/messages
-    // Junie runs Claude with adaptive thinking; effort steers how much
-    variants: ["low", "medium", "high", "max"].map((effort) => ({
-      id: effort,
-      settings: { thinking: { type: "adaptive" }, effort },
-    })),
+    // Junie runs Claude with adaptive thinking; Opus 4.7+ / 5+ also need
+    // display: "summarized" so thinking blocks are returned.
+    variantsFor(id) {
+      const summarized = !CLAUDE_46_MODELS.has(id);
+      const levels = CLAUDE_46_MODELS.has(id)
+        ? ["low", "medium", "high", "max"]
+        : id === "claude-haiku-5-5"
+          ? ["low", "medium", "high", "xhigh"]
+          : ["low", "medium", "high", "xhigh", "max"];
+      return levels.map((effort) => ({ id: effort, settings: claudeEffort(effort, summarized) }));
+    },
   },
   {
     prefix: "openai-",
     package: "aisdk:@ai-sdk/openai",
     path: "/v1", // → /v1/responses
-    variants: ["none", "minimal", "low", "medium", "high", "xhigh"].map((effort) => ({
-      id: effort,
-      settings: openaiEffort(effort),
-    })),
+    variantsFor(id) {
+      const levels = OPENAI_ALWAYS_REASONING.has(id)
+        ? ["low", "medium", "high", "xhigh"]
+        : ["none", "minimal", "low", "medium", "high", "xhigh"];
+      return levels.map((effort) => ({ id: effort, settings: openaiEffort(effort) }));
+    },
   },
   {
     prefix: "grok-",
     package: "aisdk:@ai-sdk/openai",
     path: "/v1", // → /v1/responses, routed to xAI by the proxy
     // Grok rejects reasoning effort "none"
-    variants: ["low", "medium", "high"].map((effort) => ({ id: effort, settings: openaiEffort(effort) })),
+    variantsFor(id) {
+      const levels = GROK_XHIGH_MODELS.has(id)
+        ? ["low", "medium", "high", "xhigh"]
+        : ["low", "medium", "high"];
+      return levels.map((effort) => ({ id: effort, settings: openaiEffort(effort) }));
+    },
   },
   {
     prefix: "gemini-",
     package: "aisdk:@ai-sdk/google",
     path: "/google/v1beta", // → /google/v1beta/models/<id>:streamGenerateContent
-    variants: ["low", "medium", "high"].map((level) => ({
-      id: level,
-      settings: { thinkingConfig: { includeThoughts: true, thinkingLevel: level } },
-    })),
+    variantsFor(id) {
+      const levels = GEMINI_FLASH_LITE_MODELS.has(id)
+        ? ["minimal", "low", "medium", "high"]
+        : GEMINI_XHIGH_MODELS.has(id)
+          ? ["low", "medium", "high", "xhigh"]
+          : ["low", "medium", "high"];
+      return levels.map((level) => ({ id: level, settings: geminiLevel(level) }));
+    },
   },
 ];
 
@@ -121,16 +159,11 @@ export default {
         const meta = getModelMeta(id);
 
         draft.model.update(PROVIDER_ID, id, (model) => {
-          const variants = structuredClone(family.variants);
-          if (id === "gemini-4-hydrogen" || id === "gemini-4-neon") {
-            variants.push({ id: "xhigh", settings: { thinkingConfig: { includeThoughts: true, thinkingLevel: "xhigh" } } });
-          }
-
           model.name = `${id} (Junie)`;
           model.package = family.package;
           model.settings = { ...model.settings, baseURL: `${proxyBase}${family.path}` };
           model.capabilities = { tools: true, input: ["text", "image"], output: ["text"] };
-          model.variants = meta.reasoning ? variants : [];
+          model.variants = meta.reasoning ? family.variantsFor(id) : [];
           // Usage is billed against the Junie subscription, not per token
           model.cost = [];
           model.limit = { context: meta.contextWindow, output: meta.maxTokens };
@@ -142,6 +175,7 @@ export default {
 
     // Shutdown: close proxy when OpenCode unloads the plugin
     return () => {
+      server.closeAllConnections?.();
       server.close();
     };
   },

@@ -76,7 +76,10 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 
 **OpenAI:**
 - `openai-gpt-5-2`
+- `openai-gpt-5-3-codex`
 - `openai-gpt-5-4`
+- `openai-gpt-5-4-mini`
+- `openai-gpt-5-4-nano`
 - `openai-gpt-5-5`
 - `openai-gpt-5-6-luna`
 - `openai-gpt-5-6-terra`
@@ -101,7 +104,6 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `gemini-3.1-flash-lite`
 - `gemini-3.5-flash`
 - `gemini-3.5-flash-lite`
-- `gemini-3.6-flash`
 - `gemini-3.7-flash`
 - `gemini-3.8-flash`
 - `gemini-4-argon`
@@ -110,10 +112,10 @@ The list below is mostly in sync with the models Junie itself offers, as publish
 - `gemini-4-neon`
 
 Missing models:
-- **`deepseek-v4-flash`** — not implemented yet. JetBrains routes DeepSeek through a different backend (AliCloud), and every path/header combination tried so far is rejected by the Grazie gateway for subscription OAuth tokens.
-- **`kimi-k2.5`, `muse-spark-1.x`** — listed on llm24.net but gated to internal/EAP licences; every route tried answers 400/404.
-- **`gemini-3-pro-preview`** — in the Junie JAR, but the Google publisher 404s it (not live).
-- **Older OpenAI generations** (`gpt-5-2025-08-07`, `gpt-5.3-codex`) — reachable, but deliberately left out in favour of the current GPT-5 models.
+- **`deepseek-v4.1-flash`**, **`qwen3.8-flash`**, **`glm-5.3`** — not supported yet. JetBrains routes these through AliCloud (`/compatible-mode/v1/chat/completions`), which is rejected by the Grazie gateway for subscription OAuth tokens.
+- **`kimi-k2.5`**, **`muse-spark-1.x`**, **`glm-5p3-flash`**, **`Qwen3.6-27B`** — listed in Junie's JAR / `llm24.net` for BYOK, internal, or EAP licences rather than standard subscription OAuth tokens.
+- **`gemini-3-pro-preview`** — previously in the Junie JAR, but the Google publisher 404s it (not live).
+- **Older generations** (`gpt-5-2025-08-07`, `gpt-5.1-*`, `gpt-5.2-codex`, `claude-*-4-5-*`) — deliberately left out in favour of the current models.
 - **`gpt`, `gpt-astra`, `gpt-luna`, `gpt-sol`, `gpt-terra`, `grok`, `gemini-pro`, `gemini-flash`** — aliases are deliberately omitted in favour of versioned model IDs.
 
 ## Proxy Support
